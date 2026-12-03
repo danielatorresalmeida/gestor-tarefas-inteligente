@@ -25,7 +25,37 @@ let temperature = document.getElementById("temperature");
 let weatherDescription = document.getElementById("weatherDescription");
 
 // 2. Dados da aplicação.
-let tarefas = JSON.parse(localStorage.getItem("tarefas")) || [];
+// Access the storage getter inside the guarded storage methods as well.
+let armazenamento = {
+  getItem: (key) => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+};
+let carregamento = taskStorage.load(armazenamento);
+let tarefas = carregamento.tasks;
+let armazenamentoBloqueado = !carregamento.ok;
+let avisoArmazenamento = document.getElementById("storageNotice");
+
+function bloquearAlteracoes(mensagem) {
+  armazenamentoBloqueado = true;
+  avisoArmazenamento.hidden = false;
+  avisoArmazenamento.textContent = mensagem;
+  taskForm.querySelectorAll("input, button").forEach(elemento => elemento.disabled = true);
+}
+
+if (armazenamentoBloqueado) {
+  bloquearAlteracoes("Não foi possível ler as tarefas guardadas. Os dados existentes não foram alterados. Volta a abrir a aplicação após resolver o problema de armazenamento.");
+}
+
+function lerPreferencia(tipo, chave) {
+  try { return window[tipo].getItem(chave); } catch { return null; }
+}
+
+function guardarPreferencia(tipo, chave, valor) {
+  try {
+    if (valor === null) window[tipo].removeItem(chave);
+    else window[tipo].setItem(chave, valor);
+  } catch { /* A preferência de sessão/tema é opcional. */ }
+}
 let filtroAtual = "all";
 
 // 3. Login simulado.
@@ -41,27 +71,36 @@ loginForm.addEventListener("submit", function (event) {
   let nome = document.getElementById("username").value.trim();
 
   if (nome !== "") {
-    sessionStorage.setItem("username", nome);
+    guardarPreferencia("sessionStorage", "username", nome);
     mostrarApp(nome);
   }
 });
 
 logoutBtn.addEventListener("click", function () {
-  sessionStorage.removeItem("username");
+  guardarPreferencia("sessionStorage", "username", null);
   appSection.classList.add("hidden");
   loginSection.classList.remove("hidden");
   logoutBtn.classList.add("hidden");
   loginForm.reset();
+  taskForm.reset();
+  taskId.value = "";
+  createdDate.value = obterDataCriacao();
+  mostrarFeedback("");
+  document.getElementById("username").focus();
 });
 
-let nomeGuardado = sessionStorage.getItem("username");
+let nomeGuardado = lerPreferencia("sessionStorage", "username");
 if (nomeGuardado !== null) {
   mostrarApp(nomeGuardado);
 }
 
 // 4. Guardar dados e apresentar mensagens.
 function guardarTarefas() {
-  localStorage.setItem("tarefas", JSON.stringify(tarefas));
+  if (armazenamentoBloqueado || !taskStorage.save(armazenamento, tarefas)) {
+    bloquearAlteracoes("Não foi possível guardar a última alteração. Esta alteração pode perder-se ao fechar a página. Os dados anteriormente guardados não foram substituídos; resolve o problema de armazenamento antes de continuar.");
+    return false;
+  }
+  return true;
 }
 
 function mostrarFeedback(mensagem, tipo = "") {
@@ -81,8 +120,10 @@ function mostrarFeedback(mensagem, tipo = "") {
 }
 
 function guardarEAtualizar() {
-  guardarTarefas();
+  let guardado = guardarTarefas();
   mostrarTarefas();
+  if (!guardado) mostrarFeedback("Alteração não guardada.", "erro");
+  return guardado;
 }
 
 // Obter a data de criação.
@@ -96,6 +137,7 @@ createdDate.value = obterDataCriacao();
 // 5. Adicionar ou editar tarefas.
 taskForm.addEventListener("submit", function (event) {
   event.preventDefault();
+  if (armazenamentoBloqueado) return;
 
   let formData = new FormData(this);
   let titulo = formData.get("task").trim();
@@ -180,7 +222,7 @@ taskForm.addEventListener("submit", function (event) {
     }
   } else {
     let tarefa = {
-      id: Date.now(),
+      id: tarefas.reduce((id, item) => Math.max(id, item.id + 1), Date.now()),
       titulo: titulo,
       criadaEm: obterDataCriacao(),
       data: data,
@@ -296,7 +338,9 @@ function mostrarTarefas() {
       botaoEstado.textContent = "Concluir";
     }
 
+    botaoEstado.disabled = armazenamentoBloqueado;
     botaoEstado.addEventListener("click", function () {
+      if (armazenamentoBloqueado) return;
       tarefa.concluida = !tarefa.concluida;
       guardarEAtualizar();
     });
@@ -306,7 +350,9 @@ function mostrarTarefas() {
     botaoEditar.classList.add("btn", "secondary");
     botaoEditar.textContent = "Editar";
 
+    botaoEditar.disabled = armazenamentoBloqueado;
     botaoEditar.addEventListener("click", function () {
+      if (armazenamentoBloqueado) return;
       taskId.value = tarefa.id;
       taskInput.value = tarefa.titulo;
       taskDate.value = tarefa.data;
@@ -324,7 +370,9 @@ function mostrarTarefas() {
     botaoEliminar.classList.add("btn", "danger");
     botaoEliminar.textContent = "Eliminar";
 
+    botaoEliminar.disabled = armazenamentoBloqueado;
     botaoEliminar.addEventListener("click", function () {
+      if (armazenamentoBloqueado) return;
       // Pedir confirmação ao utilizador.
       let confirmar = confirm(
         "Tens a certeza de que queres eliminar esta tarefa?",
@@ -348,11 +396,9 @@ function mostrarTarefas() {
       }
 
       // Guardar e atualizar.
-      guardarEAtualizar();
-
-      // Apresentar a mensagem.
-
-      mostrarFeedback("Tarefa eliminada com sucesso!", "sucesso");
+      if (guardarEAtualizar()) {
+        mostrarFeedback("Tarefa eliminada com sucesso!", "sucesso");
+      }
     });
 
     acoes.appendChild(botaoEstado);
@@ -384,15 +430,17 @@ botoesFiltro.forEach(function (botao) {
 
     botoesFiltro.forEach(function (outroBotao) {
       outroBotao.classList.remove("active");
+      outroBotao.setAttribute("aria-pressed", "false");
     });
 
     botao.classList.add("active");
+    botao.setAttribute("aria-pressed", "true");
     mostrarTarefas();
   });
 });
 
 // 8. Tema claro/escuro.
-let temaGuardado = localStorage.getItem("tema");
+let temaGuardado = lerPreferencia("localStorage", "tema");
 if (temaGuardado === "dark") {
   document.body.classList.add("dark");
 }
@@ -401,9 +449,9 @@ themeToggle.addEventListener("click", function () {
   document.body.classList.toggle("dark");
 
   if (document.body.classList.contains("dark")) {
-    localStorage.setItem("tema", "dark");
+    guardarPreferencia("localStorage", "tema", "dark");
   } else {
-    localStorage.setItem("tema", "light");
+    guardarPreferencia("localStorage", "tema", "light");
   }
 });
 
