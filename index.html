@@ -1,10 +1,11 @@
 <!doctype html>
-<html lang="pt">
+<html lang="pt-PT">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gestor de Tarefas Inteligente</title>
     <link rel="stylesheet" href="./css/style.css" />
+    <script src="./js/task-storage.js" defer></script>
     <script src="./js/script.js" defer></script>
   </head>
   <body>
@@ -20,6 +21,8 @@
           <button id="logoutBtn" class="btn danger hidden">Sair</button>
         </div>
       </header>
+
+      <p id="storageNotice" role="alert" hidden></p>
 
       <!-- LOGIN -->
       <section id="loginSection" class="card">
@@ -143,11 +146,11 @@
         <section class="card">
           <h2>Filtrar Tarefas</h2>
           <div class="filters">
-            <button class="btn filter-btn active" data-filter="all">
+            <button class="btn filter-btn active" data-filter="all" aria-pressed="true">
               Todas
             </button>
-            <button class="btn filter-btn" data-filter="active">Ativas</button>
-            <button class="btn filter-btn" data-filter="completed">
+            <button class="btn filter-btn" data-filter="active" aria-pressed="false">Ativas</button>
+            <button class="btn filter-btn" data-filter="completed" aria-pressed="false">
               Concluídas
             </button>
           </div>
